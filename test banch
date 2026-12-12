@@ -1,0 +1,88 @@
+`timescale 1ns/1ps
+
+module tb_traffic_top;
+
+    localparam RED_TIME    = 11;
+    localparam GREEN_TIME  = 12;
+    localparam YELLOW_TIME = 13;
+    localparam TIMER_W     = 4;
+
+    reg clk   = 0;
+    reg reset = 1;
+
+    wire red, yellow, green;
+    wire [6:0] seg_tens, seg_ones;
+
+    traffic_top #(
+        .RED_TIME    (RED_TIME),
+        .GREEN_TIME  (GREEN_TIME),
+        .YELLOW_TIME (YELLOW_TIME),
+        .TIMER_W     (TIMER_W)
+    ) dut (
+        .clk      (clk),
+        .reset    (reset),
+        .red      (red),
+        .yellow   (yellow),
+        .green    (green),
+        .seg_tens (seg_tens),
+        .seg_ones (seg_ones)
+    );
+
+    always #5 clk = ~clk;
+
+    always @(posedge clk)
+        $strobe("T=%0t green=%0b red=%0b yellow=%0b seg_tens=%b seg_ones=%b remain=%0d",
+                $time, green, red, yellow, seg_tens, seg_ones, dut.remaining);
+	 reg [TIMER_W-1:0] expected;
+    reg [1:0]         exp_light;
+    integer           errors = 0;
+  always @(posedge clk or posedge reset) begin
+        if (reset) begin
+         expected <= RED_TIME ;
+			exp_light <=0;
+        end else if (expected == 1) begin
+            case (exp_light)
+				0 : begin 
+				exp_light <= 1;
+				expected <= GREEN_TIME;
+				end
+				1 : begin 
+				exp_light <= 2;
+				expected <= YELLOW_TIME;
+				end
+				2 : begin 
+				exp_light <= 0;
+				expected <= RED_TIME;
+				end
+				
+            default:begin
+				exp_light <= 0;
+				expected <= RED_TIME;
+				end
+				endcase
+        end else begin
+expected <= expected - 1;
+        end
+    end
+
+    always @(negedge clk) begin
+        if (!reset && expected !== dut.remaining ) begin
+		           $display("ERROR T=%0t: expected=%0d got=%0d",
+                     $time, expected, dut.remaining);
+							errors = errors + 1;
+        end
+    end
+
+    initial begin
+        $dumpfile("dump.vcd");
+        $dumpvars;
+
+        #20  reset = 0;
+        #720 ;
+		   if (errors == 0)
+            $display("PASS");
+        else
+            $display("FAIL: %0d errors", errors);
+$finish;    
+	 end
+endmodule
